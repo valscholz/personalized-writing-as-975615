@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Holiday Letter Studio — Public‑Figure Letter Writer (Test)</title>
+  <script>
+    // Tailwind config + dark mode via class
+    window.tailwind = { config: { darkMode: 'class' } };
+    const theme = localStorage.getItem('theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if ((theme === 'dark') || (!theme && prefersDark)) document.documentElement.classList.add('dark');
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="icon" href="data:;base64,=" />
+</head>
+<body class="h-full bg-white text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100 antialiased selection:bg-blue-200/60 dark:selection:bg-blue-400/30">
+  <div id="app"></div>
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script crossorigin src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useState, useRef } = React;
+
+    function DarkToggle() {
+      const [isDark, setIsDark] = useState(document.documentElement.classList.contains('dark'));
+      function toggle() {
+        const next = !isDark;
+        setIsDark(next);
+        document.documentElement.classList.toggle('dark', next);
+        localStorage.setItem('theme', next ? 'dark' : 'light');
+      }
+      return (
+        <button
+          onClick={toggle}
+          className="absolute right-4 top-4 text-sm text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-blue-500/50 rounded px-2 py-1"
+          aria-label="Toggle dark mode"
+          title="Toggle dark mode"
+        >
+          {isDark ? 'Light' : 'Dark'}
+        </button>
+      );
+    }
+
+    function Spinner({ className = '' }) {
+      return (
+        <span
+          aria-hidden="true"
+          className={`inline-block h-4 w-4 animate-spin rounded-full border-2 border-neutral-300 border-t-transparent dark:border-neutral-700 dark:border-t-transparent ${className}`}
+        />
+      );
+    }
+
+    function App() {
+      const [publicFigure, setPublicFigure] = useState('Elon Musk');
+      const [topic, setTopic] = useState('');
+      const [tone, setTone] = useState('');
+      const [length, setLength] = useState('medium');
+      const [recipient, setRecipient] = useState('');
+      const [language, setLanguage] = useState('English');
+      const [personalization, setPersonalization] = useState('');
+      const [anecdote, setAnecdote] = useState('');
+      const [showAdvanced, setShowAdvanced] = useState(false);
+
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState('');
+      const [response, setResponse] = useState('');
+      const [rawResponse, setRawResponse] = useState(null);
+
+      const topicRef = useRef(null);
+
+      function buildPayload() {
+        const payload = {
+          publicFigure: publicFigure || undefined,
+          topic: topic || undefined,
+          tone: tone || undefined,
+          length: length || undefined,
+          recipient: recipient || undefined,
+          language: language || undefined,
+          personalization: personalization || undefined,
+          anecdote: anecdote || undefined,
+        };
+        // Remove undefined keys
+        Object.keys(payload).forEach(k => payload[k] === undefined && delete payload[k]);
+        return payload;
+      }
+
+      async function handleSubmit(e) {
+        e.preventDefault();
+        setError('');
+        setResponse('');
+        setRawResponse(null);
+
+        if (!topic.trim()) {
+          setError('Topic is required.');
+          topicRef.current?.focus();
+          return;
+        }
+
+        setLoading(true);
+        try {
+          const res = await fetch('/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(buildPayload()),
+          });
+
+          const text = await res.text();
+          let parsed;
+          try { parsed = JSON.parse(text); } catch { parsed = null; }
+
+          setRawResponse(parsed || text);
+
+          // Try to find the generated letter in common shapes
+          let output = '';
+          if (parsed && typeof parsed === 'object') {
+            if (parsed.text) output = parsed.text;
+            else if (parsed.letter) output = parsed.letter;
+            else if (parsed.content) output = parsed.content;
+            else if (parsed.data?.text) output = parsed.data.text;
+            else output = JSON.stringify(parsed, null, 2);
+          } else {
+            output = text;
+          }
+          setResponse(output.trim());
+        } catch (err) {
+          setError('Request failed. Check your endpoint and payload.');
+          console.error(err);
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      function applyExample(str) {
+        // Parse semi-structured example lines like "Topic: '...'; Tone: '...'; ..."
+        const map = {};
+        str.split(';').forEach(part => {
+          const [k, ...rest] = part.split(':');
+          if (!k || !rest.length) return;
+          const key = k.trim().toLowerCase();
+          const v = rest.join(':').trim().replace(/^['"]|['"]$/g, '');
+          map[key] = v;
+        });
+
+        // If it's the "capabilities" example, just open advanced and focus topic
+        if (str.toLowerCase().includes('agent must accept')) {
+          setShowAdvanced(true);
+          topicRef.current?.focus();
+          return;
+        }
+
+        if (map['topic']) {
+          setTopic(map['topic'].replace(/^'|^"|'$|"$/g, '').trim());
+        }
+        if (map['tone']) setTone(map['tone']);
+        if (map['length']) setLength(map['length'].toLowerCase());
+        if (map['recipient']) setRecipient(map['recipient']);
+        if (map['personal anecdote']) setAnecdote(map['personal anecdote']);
+        if (str.toLowerCase().includes('no anecdotes')) setAnecdote('');
+        setShowAdvanced(true);
+      }
+
+      const examples = [
+        "Topic: 'SpaceX milestones'; Tone: 'witty'; Length: 'medium'; Recipient: 'Family and Friends'; Personal anecdote: 'Remember when we launched the dog into orbit?'",
+        "Topic: 'Reflections on 2025'; Tone: 'sincere'; Length: 'short'; Recipient: 'Subscribers'; No anecdotes",
+        "Agent must accept a user topic and optional parameters: tone (e.g., witty, sincere), length (short/medium/long), recipient name/type, personalization tokens, and language."
+      ];
+
+      return (
+        <div className="min-h-full">
+          <DarkToggle />
+          <main className="mx-auto max-w-2xl px-4 py-10 sm:py-14">
+            <header className="mb-8">
+              <h1 className="text-xl font-semibold tracking-tight">Holiday Letter Studio — Public‑Figure Letter Writer</h1>
+              <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">Test your /generate automation. Minimal inputs. Instant feedback.</p>
+            </header>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-1">
+                  <label htmlFor="publicFigure" className="sr-only">Public Figure</label>
+                  <input
+                    id="publicFigure"
+                    type="text"
+                    value={publicFigure}
+                    onChange={e => setPublicFigure(e.target.value)}
+                    placeholder="Public figure (e.g., Elon Musk)"
+                    className="w-full rounded-md bg-white dark:bg-neutral-900 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                    aria-label="Public figure"
+                  />
+                </div>
+                <div className="sm:col-span-1">
+                  <label htmlFor="topic" className="sr-only">Topic</label>
+                  <input
+                    id="topic"
+                    ref={topicRef}
+                    type="text"
+                    value={topic}
+                    onChange={e => setTopic(e.target.value)}
+                    placeholder="Topic (required)"
+                    className="w-full rounded-md bg-white dark:bg-neutral-900 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                    aria-label="Topic"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced(v => !v)}
+                  className="text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40 rounded px-2 py-1"
+                  aria-expanded={showAdvanced}
+                >
+                  {showAdvanced ? 'Hide options' : 'More options'}
+                </button>
+
+                <div className="text-[11px] text-neutral-400 dark:text-neutral-500">POST /generate</div>
+              </div>
+
+              {showAdvanced && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="tone" className="sr-only">Tone</label>
+                    <input
+                      id="tone"
+                      type="text"
+                      value={tone}
+                      onChange={e => setTone(e.target.value)}
+                      placeholder="Tone (e.g., witty, sincere)"
+                      className="w-full rounded-md bg-white dark:bg-neutral-900 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                      aria-label="Tone"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="length" className="sr-only">Length</label>
+                    <select
+                      id="length"
+                      value={length}
+                      onChange={e => setLength(e.target.value)}
+                      className="w-full rounded-md bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                      aria-label="Length"
+                    >
+                      <option value="short">Length: short</option>
+                      <option value="medium">Length: medium</option>
+                      <option value="long">Length: long</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="recipient" className="sr-only">Recipient</label>
+                    <input
+                      id="recipient"
+                      type="text"
+                      value={recipient}
+                      onChange={e => setRecipient(e.target.value)}
+                      placeholder="Recipient (name or type)"
+                      className="w-full rounded-md bg-white dark:bg-neutral-900 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                      aria-label="Recipient"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="language" className="sr-only">Language</label>
+                    <input
+                      id="language"
+                      type="text"
+                      value={language}
+                      onChange={e => setLanguage(e.target.value)}
+                      placeholder="Language (e.g., English, Spanish)"
+                      className="w-full rounded-md bg-white dark:bg-neutral-900 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                      aria-label="Language"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="personalization" className="sr-only">Personalization tokens</label>
+                    <input
+                      id="personalization"
+                      type="text"
+                      value={personalization}
+                      onChange={e => setPersonalization(e.target.value)}
+                      placeholder="Personalization tokens (key=value, key2=value2)"
+                      className="w-full rounded-md bg-white dark:bg-neutral-900 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                      aria-label="Personalization tokens"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="anecdote" className="sr-only">Personal anecdote</label>
+                    <textarea
+                      id="anecdote"
+                      rows={3}
+                      value={anecdote}
+                      onChange={e => setAnecdote(e.target.value)}
+                      placeholder="Personal anecdote (optional)"
+                      className="w-full rounded-md bg-white dark:bg-neutral-900 placeholder:text-neutral-400 dark:placeholder:text-neutral-500 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                      aria-label="Personal anecdote"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {error && (
+                <div className="text-sm text-red-600 dark:text-red-400" role="alert">{error}</div>
+              )}
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="inline-flex items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-600/90 focus:outline-none focus:ring-2 focus:ring-blue-500/60 disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {loading ? (<><Spinner className="mr-2" />Generating…</>) : 'Generate letter'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTopic(''); setTone(''); setLength('medium'); setRecipient('');
+                    setLanguage('English'); setPersonalization(''); setAnecdote(''); setResponse(''); setRawResponse(null); setError('');
+                  }}
+                  className="text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40 rounded px-2 py-1"
+                >
+                  Reset
+                </button>
+              </div>
+            </form>
+
+            <section className="mt-6">
+              <div className="text-xs text-neutral-500 dark:text-neutral-400 mb-2">Quick starts</div>
+              <ul className="space-y-1">
+                {examples.map((ex, idx) => (
+                  <li key={idx}>
+                    <button
+                      type="button"
+                      onClick={() => applyExample(ex)}
+                      className="text-sm text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100 underline decoration-neutral-300/60 dark:decoration-neutral-600/60 underline-offset-4"
+                      aria-label={`Apply example ${idx + 1}`}
+                    >
+                      {ex}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {(response || loading || rawResponse) && (
+              <section className="mt-8" aria-live="polite">
+                <div className="mb-2 text-sm font-medium">Response</div>
+                <div className="relative">
+                  <pre className="whitespace-pre-wrap rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 p-4 text-sm leading-relaxed">
+{response ? response : loading ? 'Waiting for response…' : (typeof rawResponse === 'string' ? rawResponse : JSON.stringify(rawResponse, null, 2))}
+                  </pre>
+                  <div className="absolute right-2 top-2 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const textToCopy = response || (typeof rawResponse === 'string' ? rawResponse : JSON.stringify(rawResponse, null, 2) || '');
+                        navigator.clipboard.writeText(textToCopy || '');
+                      }}
+                      className="rounded px-2 py-1 text-xs text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100 bg-white/60 dark:bg-neutral-900/60 border border-neutral-200 dark:border-neutral-800"
+                      title="Copy"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                </div>
+
+                <details className="mt-4">
+                  <summary className="cursor-pointer text-xs text-neutral-500 dark:text-neutral-400">View request payload</summary>
+                  <pre className="mt-2 whitespace-pre-wrap rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 p-4 text-xs">
+{JSON.stringify(buildPayload(), null, 2)}
+                  </pre>
+                </details>
+              </section>
+            )}
+          </main>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('app')).render(<App />);
+  </script>
+</body>
+</html>
