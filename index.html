@@ -95,7 +95,7 @@
 
         if (!topic.trim()) {
           setError('Topic is required.');
-          topicRef.current?.focus();
+          if (topicRef.current) topicRef.current.focus();
           return;
         }
 
@@ -147,7 +147,7 @@
         // If it's the "capabilities" example, just open advanced and focus topic
         if (str.toLowerCase().includes('agent must accept')) {
           setShowAdvanced(true);
-          topicRef.current?.focus();
+          if (topicRef.current) topicRef.current.focus();
           return;
         }
 
